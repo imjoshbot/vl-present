@@ -35,7 +35,10 @@
   }
   async function fetchRemote() {
     const j = await gh(`${apiUrl()}?ref=${encodeURIComponent(CFG.branch)}`);
-    return { sha: j.sha, data: JSON.parse(b64decode(j.content)) };
+    if (j.content) return { sha: j.sha, data: JSON.parse(b64decode(j.content)) };
+    // files over 1 MB come back without inline content — fetch raw
+    const raw = await fetch(`${apiUrl()}?ref=${encodeURIComponent(CFG.branch)}`, { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json", Authorization: `Bearer ${token()}` } });
+    return { sha: j.sha, data: await raw.json() };
   }
   async function fetchLastCommit() {
     try {
@@ -71,6 +74,8 @@
   function mergeBoard(base, local, remote) {
     const out = clone(remote);
     for (const k of ["title", "blurb", "people"]) if (!same(base[k], local[k])) out[k] = local[k];
+    const bl = base.logos || {}, ll = local.logos || {}, rl = remote.logos || {}; out.logos = { ...rl };
+    for (const k of new Set([...Object.keys(bl), ...Object.keys(ll)])) if (bl[k] !== ll[k]) { if (ll[k]) out.logos[k] = ll[k]; else delete out.logos[k]; }
     out.sections = mergeList(base.sections, local.sections, remote.sections, (b, l, r) => mergeSection(b, l, r));
     return out;
   }
@@ -152,9 +157,31 @@
     return `<span class="chip c${i < 0 ? 8 : i % 8}">${esc(v)}</span>`;
   }
   const fmtDate = (d) => { if (!d) return ""; const x = new Date(d + "T00:00:00"); return isNaN(x) ? esc(d) : x.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
+  const IMG_OK = /^(data:image\/|https?:\/\/)/i;
+  function logoSrc(v) {
+    if (!v) return "";
+    v = String(v).trim();
+    if (/^data:image\//i.test(v) || (/^https?:\/\//i.test(v) && /\.(png|jpe?g|svg|webp|gif|ico)(\?|$)/i.test(v))) return v;
+    const host = v.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+    return host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128` : "";
+  }
+  const initials = (n) => String(n || "").replace(/\(.*?\)/g, "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  function avatarHtml(photo, name, big) {
+    const cls = `av${big ? " av-lg" : ""}`;
+    if (photo && IMG_OK.test(photo)) return `<img class="${cls}" src="${esc(photo)}" alt="" loading="lazy">`;
+    const tbd = /\bTBD\b/i.test(name || "") || !initials(name);
+    return `<span class="${cls} ini${tbd ? " tbd" : ""}">${tbd ? "?" : esc(initials(name))}</span>`;
+  }
+  function logoHtml(brand) {
+    const src = logoSrc((S.data.logos || {})[brand]);
+    return src ? `<img class="logo" src="${esc(src)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo ini',textContent:${esc(JSON.stringify(initials(brand) || "?"))}}))">` : `<span class="logo ini">${esc(initials(brand) || "?")}</span>`;
+  }
   function cell(f, item) {
     const v = item[f.key];
+    if (f.avatar) return v ? `<span class="who">${avatarHtml(item[f.avatar], v)}<span>${esc(v)}</span></span>` : "";
+    if (f.logo) return v ? `<span class="who">${logoHtml(v)}<span>${esc(v)}</span></span>` : "";
     switch (f.type) {
+      case "photo": return v ? avatarHtml(v, "") : "";
       case "select": return chip(f, v);
       case "person": return v ? `<span class="chip c2">${esc(v)}</span>` : "";
       case "date": return fmtDate(v);
@@ -255,7 +282,8 @@
     if (!items.length) { el.innerHTML = `<div class="empty">${s.items.length ? "Nothing matches." : "Nothing here yet — hit “+ Add”."}</div>`; return; }
     const cols = s.fields.filter((f) => !f.hideInTable);
     const html = groups(s, items).map(([g, list]) => {
-      const head = g ? `<div class="group"><h3>${esc(g)}</h3><span class="n">${list.length}</span></div>` : "";
+      const gf = s.fields.find((x) => x.key === s.groupBy);
+      const head = g ? `<div class="group">${gf?.logo && g !== "—" ? logoHtml(g) : ""}<h3>${esc(g)}</h3><span class="n">${list.length}</span></div>` : "";
       if (s.view === "cards") {
         return head + `<div class="cards">${list.map((it) => {
           const pf = s.fields.find((f) => f.primary) || s.fields[0];
@@ -283,6 +311,10 @@
   function input(f, v) {
     const id = `f_${f.key}`;
     let ctl;
+    if (f.type === "photo") return `<div class="f photo-f" data-photo="${f.key}"><span>${esc(f.label)}</span>
+      <div class="photo-row"><span class="photo-prev"></span><input type="hidden" name="${f.key}" value="${esc(v)}">
+      <div class="photo-actions"><button type="button" class="btn btn-ghost" data-upload>Upload</button><button type="button" class="btn btn-ghost" data-rmphoto>Remove</button>
+      <input type="file" accept="image/*" hidden><small>or copy an image (e.g. LinkedIn photo → Copy Image) and press ⌘V here</small></div></div></div>`;
     if (f.type === "longtext") ctl = `<textarea id="${id}" name="${f.key}">${esc(v)}</textarea>`;
     else if (f.type === "select" || f.type === "person") {
       const o = optsFor(f); const list = o.includes(v) || !v ? o : [...o, v];
@@ -303,18 +335,50 @@
       if (f.type === "longtext" || f.primary) { flush(); html += h; } else { buf.push(h); if (buf.length === 2) flush(); }
     }
     flush();
+    const lf = s.fields.find((f) => f.logo);
+    if (lf) html += `<label class="f"><span>Brand website (sets the logo for every ${esc(lf.label.toLowerCase())} row)</span><input name="__logo" placeholder="e.g. lego.com — or an image URL" value="${esc((S.data.logos || {})[it[lf.key]] || "")}"></label>`;
     $("#drawerForm").innerHTML = html;
+    wirePhotos(s, it);
     $("#deleteItemBtn").hidden = !id;
     $("#drawerMeta").textContent = it.updatedBy ? `Last edited by ${it.updatedBy} · ${new Date(it.updatedAt).toLocaleString()}` : "";
     $("#drawer").classList.add("open"); $("#scrim").classList.add("on");
     setTimeout(() => $("#drawerForm").querySelector("input,textarea,select")?.focus(), 150);
   }
-  function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("on"); S.editing = null; }
+  function shrink(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(); const url = URL.createObjectURL(file);
+      img.onload = () => { const N = 160, c = document.createElement("canvas"); c.width = c.height = N; const k = Math.min(img.width, img.height);
+        c.getContext("2d").drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, N, N); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.82)); };
+      img.onerror = rej; img.src = url;
+    });
+  }
+  function wirePhotos(s, it) {
+    const pf = s.fields.find((f) => f.primary) || s.fields[0];
+    $("#drawerForm").querySelectorAll("[data-photo]").forEach((box) => {
+      const hidden = box.querySelector("input[type=hidden]"), file = box.querySelector("input[type=file]");
+      const paint = () => { box.querySelector(".photo-prev").innerHTML = avatarHtml(hidden.value, $("#drawerForm").elements[pf.key]?.value || it[pf.key], true); };
+      const set = async (f) => { if (!f || !/^image\//.test(f.type)) return toast("That isn't an image"); try { hidden.value = await shrink(f); paint(); } catch { toast("Couldn't read that image"); } };
+      box.querySelector("[data-upload]").onclick = () => file.click();
+      box.querySelector("[data-rmphoto]").onclick = () => { hidden.value = ""; paint(); };
+      file.onchange = () => set(file.files[0]);
+      box.ondragover = (e) => e.preventDefault(); box.ondrop = (e) => { e.preventDefault(); set(e.dataTransfer.files[0]); };
+      S.pastePhoto = set; paint();
+    });
+  }
+  document.addEventListener("paste", (e) => {
+    if (!S.editing || !S.pastePhoto) return;
+    const f = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"))?.getAsFile();
+    if (f) { e.preventDefault(); S.pastePhoto(f); }
+  });
+  function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("on"); S.editing = null; S.pastePhoto = null; }
   function applyItem() {
     const { sectionId, id } = S.editing; const s = S.data.sections.find((x) => x.id === sectionId);
     const vals = {}; new FormData($("#drawerForm")).forEach((v, k) => { v = String(v).trim(); if (v) vals[k] = v; });
     const pf = s.fields.find((f) => f.primary) || s.fields[0];
     if (!vals[pf.key]) { toast(`${pf.label} is required`); return; }
+    const logoVal = vals.__logo; delete vals.__logo;
+    const lf = s.fields.find((f) => f.logo);
+    if (lf && vals[lf.key]) { S.data.logos = S.data.logos || {}; if (logoVal) S.data.logos[vals[lf.key]] = logoVal; else delete S.data.logos[vals[lf.key]]; }
     if (id) {
       const i = s.items.findIndex((x) => x.id === id); const prev = s.items[i];
       const formKeys = new Set([...$("#drawerForm").elements].map((el) => el.name).filter(Boolean));
@@ -366,7 +430,7 @@
     });
   }
 
-  const FIELD_TYPES = ["text", "longtext", "select", "person", "date", "url", "number"];
+  const FIELD_TYPES = ["text", "longtext", "select", "person", "date", "url", "number", "photo"];
   function openSectionSettings(s) {
     const draw = () => modal(`<h3>Section settings</h3>
       <label class="f"><span>Title</span><input id="ssTitle" value="${esc(s.title)}"></label>

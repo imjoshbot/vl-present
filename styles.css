@@ -129,3 +129,18 @@ label.f input:focus,label.f select:focus,label.f textarea:focus{outline:2px soli
   .masthead,.tabs,.toolbar,.drawer,.scrim,.foot{display:none}
   .hero{background:none;color:var(--night);padding-top:0}
 }
+
+/* avatars + logos */
+.who{display:inline-flex;align-items:center;gap:9px}
+.av{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;background:var(--soft);border:1px solid var(--rule)}
+.av-lg{width:64px;height:64px;font-size:20px}
+.ini{display:inline-flex;align-items:center;justify-content:center;font:700 11px var(--mono);color:#fff;background:var(--night);letter-spacing:.02em}
+.av.ini.tbd{background:transparent;color:var(--grey);border:1px dashed var(--mist)}
+.logo{width:22px;height:22px;border-radius:5px;object-fit:contain;flex:none;background:#fff;border:1px solid var(--rule);padding:2px}
+.logo.ini{background:var(--pink);color:#fff;border:0;font-size:9px;padding:0}
+.group .logo{width:26px;height:26px;align-self:center}
+.photo-f{display:flex;flex-direction:column;gap:6px}
+.photo-f>span{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--grey)}
+.photo-row{display:flex;gap:14px;align-items:center}
+.photo-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.photo-actions small{flex-basis:100%;color:var(--grey);font-size:12px}
