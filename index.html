@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ventureland × PRESENT — New Business Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="lockup">
+    <span class="lk-vl">VENTURELAND</span><span class="lk-x">×</span><span class="lk-pr">PRESENT</span>
+  </div>
+  <div class="mast-right">
+    <span id="syncStatus" class="sync"></span>
+    <button id="saveBtn" class="btn btn-save" hidden>Save</button>
+    <button id="settingsBtn" class="btn btn-ghost" title="Your name &amp; GitHub token">Settings</button>
+  </div>
+</header>
+
+<section class="hero">
+  <p class="eyebrow">New Business Board · 2027</p>
+  <h1 id="boardTitle">Brands, moments &amp; road shows</h1>
+  <p id="boardBlurb" class="blurb"></p>
+</section>
+
+<nav class="tabs" id="tabs"></nav>
+
+<main id="main">
+  <div class="empty">Loading…</div>
+</main>
+
+<footer class="foot">
+  <span id="footMeta"></span>
+  <span>Confidential · Ventureland × PRESENT</span>
+</footer>
+
+<!-- Item editor drawer -->
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <span class="eyebrow" id="drawerSection"></span>
+    <button class="icon-btn" data-close>✕</button>
+  </div>
+  <form id="drawerForm" autocomplete="off"></form>
+  <div class="drawer-foot">
+    <button type="button" class="btn btn-danger" id="deleteItemBtn">Delete</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+    <button type="button" class="btn btn-primary" id="applyItemBtn">Done</button>
+  </div>
+  <p class="drawer-meta" id="drawerMeta"></p>
+</aside>
+
+<div class="modal" id="modal" aria-hidden="true"><div class="modal-card" id="modalCard"></div></div>
+<div class="scrim" id="scrim"></div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
