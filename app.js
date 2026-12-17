@@ -343,6 +343,11 @@
       <p class="help">Stored only in this browser. Needs access to <b>${esc(CFG.owner)}/${esc(CFG.repo)}</b> with <b>Contents: read &amp; write</b>.
       Repo owner: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> limited to that repo.
       Collaborators: <a href="https://github.com/settings/tokens/new?scopes=repo&description=Ventureland%20x%20PRESENT%20board" target="_blank" rel="noopener">classic token</a> with <code>repo</code> scope (fine-grained tokens can't reach other people's personal repos).</p>
+      <details><summary class="help" style="cursor:pointer"><b>Invite someone without a GitHub account</b></summary>
+        <p class="help">Make a fine-grained token limited to <b>${esc(CFG.repo)}</b> (Contents: read &amp; write), named for them so you can revoke it anytime. Then generate their link and send it privately. Anyone with the link can edit the board.</p>
+        <div class="row2"><label class="f"><span>Their name</span><input id="invName" placeholder="Erica Winograd"></label>
+        <label class="f"><span>Token for them</span><input id="invTok" type="password" placeholder="github_pat_…"></label></div>
+        <div class="actions"><button class="btn btn-ghost" id="invMake">Copy invite link</button></div></details>
       <div class="actions">${token() ? `<button class="btn btn-danger" id="setClear">Sign out</button><span class="spacer"></span>` : ""}<button class="btn btn-ghost" data-mclose>Cancel</button><button class="btn btn-primary" id="setSave">Save &amp; connect</button></div>`,
     (c) => {
       c.querySelector("#setSave").onclick = () => {
@@ -350,6 +355,12 @@
         const t = c.querySelector("#setToken").value.trim(); const changed = t !== token();
         t ? localStorage.setItem(LS.token, t) : localStorage.removeItem(LS.token);
         closeModal(); if (changed && !dirty()) load(); else render();
+      };
+      c.querySelector("#invMake").onclick = async () => {
+        const n = c.querySelector("#invName").value.trim(), t = c.querySelector("#invTok").value.trim();
+        if (!n || !t) return toast("Add their name and token");
+        const link = `${location.origin}${location.pathname}#invite=${encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify({ n, t })))))}`;
+        try { await navigator.clipboard.writeText(link); toast("Invite link copied — send it privately"); } catch { prompt("Copy this invite link:", link); }
       };
       c.querySelector("#setClear")?.addEventListener("click", () => { localStorage.removeItem(LS.token); closeModal(); S.data = null; load(); });
     });
@@ -436,6 +447,17 @@
     if (document.visibilityState !== "visible" || S.mode !== "github" || dirty() || S.editing) return;
     try { const r = await fetchRemote(); if (r.sha !== S.sha) { S.sha = r.sha; S.data = r.data; S.base = clone(r.data); await fetchLastCommit(); render(); toast("Updated with latest changes"); } } catch {}
   });
+
+  // Invite links: #invite=<base64 {n,t}> sets name + token in this browser, then is stripped from the URL.
+  (() => {
+    const m = location.hash.match(/invite=([^&]+)/); if (!m) return;
+    try {
+      const { n, t } = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+      if (t) localStorage.setItem(LS.token, t); if (n) localStorage.setItem(LS.name, n);
+      setTimeout(() => toast(`Welcome${n ? ", " + n.split(" ")[0] : ""} — you're connected`), 600);
+    } catch { setTimeout(() => toast("That invite link looks broken"), 600); }
+    history.replaceState(null, "", location.pathname + location.search);
+  })();
 
   load();
 })();
